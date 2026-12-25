@@ -1,7 +1,6 @@
 package com.example.core.util
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -83,16 +82,9 @@ object SystemPermissionsHelper {
         startSafely(context, intent) { openAppDetailsSettings(context) }
     }
 
-    @SuppressLint("BatteryLife")
     fun requestIgnoreBatteryOptimizations(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startSafely(context, direct) {
-                openBatteryOptimizationList(context)
-            }
+            openBatteryOptimizationList(context)
         } else {
             openAppDetailsSettings(context)
         }

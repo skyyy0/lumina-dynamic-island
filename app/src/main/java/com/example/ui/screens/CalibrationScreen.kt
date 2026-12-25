@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -47,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -220,10 +220,10 @@ fun CalibrationScreen(
                                     testExpanded = !testExpanded
                                     onForceOverlayExpand(testExpanded)
                                 },
-                                modifier = Modifier.offset(
-                                    x = (if (testExpanded) 0f else config.offsetXDp * 0.65f).dp,
-                                    y = (config.offsetYDp * 0.8f + 4f).coerceAtLeast(2f).dp
-                                )
+                                modifier = Modifier.graphicsLayer {
+                                    translationX = (if (testExpanded) 0f else config.offsetXDp * 0.65f).dp.toPx()
+                                    translationY = (config.offsetYDp * 0.8f + 4f).coerceAtLeast(2f).dp.toPx()
+                                }
                             )
 
                             // Live telemetry coordinates bar at bottom of reticle

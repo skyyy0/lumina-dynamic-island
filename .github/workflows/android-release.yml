@@ -33,13 +33,28 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Compute Monotonic App Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            APP_VERSION_NAME="${TAG_NAME#v}"
+          else
+            APP_VERSION_NAME="1.0.${{ github.run_number }}"
+            TAG_NAME="v${APP_VERSION_NAME}"
+          fi
+          APP_VERSION_CODE=$((100 + ${{ github.run_number }}))
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${APP_VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${APP_VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Package: com.dynamic.ui | versionName: ${APP_VERSION_NAME} | versionCode: ${APP_VERSION_CODE}"
+
       - name: Ensure Android SDK (API 37.0 & Build-Tools 37.0.0)
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
 
-          # Find sdkmanager inside runner SDK
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [ -z "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
@@ -54,11 +69,9 @@ jobs:
             SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
           fi
 
-          echo "Using sdkmanager: ${SDKMANAGER}"
           echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
           echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
 
-          # Pre-accept licenses so AGP can also fetch any extra component cleanly
           mkdir -p "${SDK_ROOT}/licenses"
           yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
 
@@ -71,45 +84,46 @@ jobs:
             "platforms;android-37" \
             "build-tools;36.0.0" || true
 
-          echo "Installed platforms:"
-          ls -1 "${SDK_ROOT}/platforms" || true
-          echo "Installed build-tools:"
-          ls -1 "${SDK_ROOT}/build-tools" || true
-
-      - name: Prepare Signing Keystores
+      - name: Prepare Persistent Signing Keystores
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
-              base64 -di debug.keystore.base64 > debug.keystore 2>/dev/null || true
-              if ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
-                rm -f debug.keystore
-              else
-                echo "Restored valid debug.keystore from debug.keystore.base64"
-              fi
-            fi
-          fi
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fresh debug.keystore"
-          fi
-
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 -di > my-upload-key.jks
+            if ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" > /dev/null 2>&1; then
+              echo "::error::KEYSTORE_BASE64 or STORE_PASSWORD is invalid."
+              exit 1
+            fi
+            CERT_SHA256="$(keytool -list -v -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
             echo "HAS_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+            echo "sign_mode=Release (persistent upload key)" >> "$GITHUB_OUTPUT"
           else
             echo "HAS_RELEASE_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "sign_mode=Debug fallback (persistent repo debug.keystore.base64)" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Always restore the persistent repository debug keystore so updates stay compatible
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+              base64 -di debug.keystore.base64 > debug.keystore
+              if ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+                echo "::error::debug.keystore.base64 is corrupted! Refusing to generate a random key that would break in-place updates."
+                exit 1
+              fi
+              echo "Restored persistent debug.keystore from debug.keystore.base64"
+            elif [ "$HAS_RELEASE_KEYSTORE" != "true" ]; then
+              echo "::error::No persistent keystore found (neither KEYSTORE_BASE64 secrets nor debug.keystore.base64). Refusing to generate a random key."
+              exit 1
+            fi
+          fi
+
+          if [ "$HAS_RELEASE_KEYSTORE" != "true" ]; then
+            CERT_SHA256="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
+            echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Determine Gradle Command
@@ -117,21 +131,11 @@ jobs:
           if [ -f "./gradlew" ] && [ -s "gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x ./gradlew
             echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
-            echo "Using repository gradlew wrapper"
           else
             echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
-            echo "gradle-wrapper.jar missing; using setup-gradle 9.3.1 binary"
           fi
 
-      - name: Build Debug APK
-        run: |
-          ${GRADLE_CMD} assembleDebug \
-            --no-daemon \
-            --stacktrace \
-            -Dorg.gradle.jvmargs=-Xmx3g \
-            -Dorg.gradle.configuration-cache=false
-
-      - name: Build Signed Release APK (when secrets are set)
+      - name: Build Signed Release APK (Recommended - Non-Debuggable)
         if: env.HAS_RELEASE_KEYSTORE == 'true'
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -139,58 +143,74 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
         run: |
           ${GRADLE_CMD} assembleRelease \
+            -PversionCode=${{ steps.version.outputs.version_code }} \
+            -PversionName=${{ steps.version.outputs.version_name }} \
+            --no-daemon \
+            --stacktrace \
+            -Dorg.gradle.jvmargs=-Xmx3g \
+            -Dorg.gradle.configuration-cache=false
+
+      - name: Build Debug APK (Fallback when Release secrets are not configured)
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
+        run: |
+          ${GRADLE_CMD} assembleDebug \
+            -PversionCode=${{ steps.version.outputs.version_code }} \
+            -PversionName=${{ steps.version.outputs.version_name }} \
             --no-daemon \
             --stacktrace \
             -Dorg.gradle.jvmargs=-Xmx3g \
             -Dorg.gradle.configuration-cache=false
 
       - name: Prepare Release Assets
-        id: meta
+        id: assets
         run: |
           mkdir -p release-assets
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG_NAME="${GITHUB_REF#refs/tags/}"
-          else
-            TAG_NAME="v1.0.${{ github.run_number }}"
-          fi
-          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-
-          DEBUG_APK="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
-          if [ -z "$DEBUG_APK" ]; then
-            echo "No debug APK found!"
-            exit 1
-          fi
-          cp "$DEBUG_APK" "release-assets/Lumina-Island-${TAG_NAME}-debug.apk"
+          TAG_NAME="${{ steps.version.outputs.tag_name }}"
 
           RELEASE_APK="$(find app/build/outputs/apk/release -name '*.apk' 2>/dev/null | head -n 1 || true)"
           if [ -n "$RELEASE_APK" ]; then
-            cp "$RELEASE_APK" "release-assets/Lumina-Island-${TAG_NAME}-release.apk"
+            cp "$RELEASE_APK" "release-assets/Lumina-${TAG_NAME}-release.apk"
+            echo "primary_apk=Lumina-${TAG_NAME}-release.apk" >> "$GITHUB_OUTPUT"
+          else
+            DEBUG_APK="$(find app/build/outputs/apk/debug -name '*.apk' 2>/dev/null | head -n 1 || true)"
+            if [ -z "$DEBUG_APK" ]; then
+              echo "::error::No APK output found!"
+              exit 1
+            fi
+            cp "$DEBUG_APK" "release-assets/Lumina-${TAG_NAME}.apk"
+            echo "primary_apk=Lumina-${TAG_NAME}.apk" >> "$GITHUB_OUTPUT"
           fi
           ls -lh release-assets/
 
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lumina-Island-APK-${{ steps.meta.outputs.tag_name }}
+          name: Lumina-APK-${{ steps.version.outputs.tag_name }}
           path: release-assets/*.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag_name }}
-          name: "Lumina Island ${{ steps.meta.outputs.tag_name }}"
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: "Lumina ${{ steps.version.outputs.tag_name }}"
           make_latest: "true"
           draft: false
           prerelease: false
           generate_release_notes: true
           body: |
-            ### Lumina Island — iOS Liquid Glass Dynamic Island untuk Android
-            Unduh file `.apk` di bawah ini untuk langsung memasang di perangkat Android Anda.
+            ### Lumina — Dynamic Island (`com.dynamic.ui`)
+            Unduh **`${{ steps.assets.outputs.primary_apk }}`** di bawah untuk langsung memperbarui versi sebelumnya **tanpa perlu hapus aplikasi lama**.
 
-            **Commit:** `${{ github.sha }}`
-            **Branch:** `${{ github.ref_name }}`
-            **Build Run:** `#${{ github.run_number }}`
+            - **Package Name:** `com.dynamic.ui`
+            - **Version Name:** `${{ steps.version.outputs.version_name }}`
+            - **Version Code:** `${{ steps.version.outputs.version_code }}`
+            - **Signing Mode:** `${{ steps.signing.outputs.sign_mode }}`
+            - **Cert SHA-256:** `${{ steps.signing.outputs.cert_sha256 }}`
+            - **Commit:** `${{ github.sha }}`
+            - **Build Run:** `#${{ github.run_number }}`
+
+            > **Catatan Signing & Play Protect:** Tambahkan GitHub Secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, dan `KEY_PASSWORD` (alias `upload`) agar CI selalu menghasilkan APK **Release** (non-debuggable) yang ditandatangani kunci permanen milik Anda sendiri.
           files: release-assets/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

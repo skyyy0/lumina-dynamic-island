@@ -27,9 +27,12 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -40,6 +43,7 @@ import kotlin.math.sin
 
 /**
  * Traveling optical sheen text inspired by ReactBits ShinyText.
+ * Renders sheen purely inside the GPU draw phase for zero per-frame recompositions.
  */
 @Composable
 fun ShimmerText(
@@ -48,27 +52,37 @@ fun ShimmerText(
     baseColor: Color,
     highlightColor: Color,
     modifier: Modifier = Modifier,
-    durationMs: Int = 3600
+    durationMs: Int = 4200
 ) {
     val infinite = rememberInfiniteTransition(label = "shimmer_text")
     val shift by infinite.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.5f,
+        initialValue = -0.35f,
+        targetValue = 1.35f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMs, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_shift"
     )
-    val brush = Brush.linearGradient(
-        colors = listOf(baseColor, highlightColor, baseColor),
-        start = Offset(shift * 420f, 0f),
-        end = Offset(shift * 420f + 160f, 90f)
-    )
     Text(
         text = text,
-        style = style.copy(brush = brush),
+        style = style,
+        color = baseColor,
         modifier = modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val bandWidth = size.width * 0.45f
+                val startX = shift * (size.width + bandWidth) - bandWidth
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, highlightColor.copy(alpha = 0.9f), Color.Transparent),
+                        start = Offset(startX, 0f),
+                        end = Offset(startX + bandWidth, size.height)
+                    ),
+                    blendMode = BlendMode.SrcAtop
+                )
+            }
     )
 }
 

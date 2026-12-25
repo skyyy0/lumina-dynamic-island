@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,7 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -56,8 +55,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -166,26 +167,39 @@ fun LiquidGlassBackground(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
-        // Subtle atmospheric veil & slowly drifting optical caustic glow
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                color = if (g.isDark) Color(0x5204070F) else Color(0x28F2F6FC)
-            )
-            val cx = size.width * (0.22f + 0.52f * drift)
-            val cy = size.height * (0.16f + 0.12f * sin(drift * PI.toFloat()))
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        g.accentGlow.copy(alpha = if (g.isDark) 0.12f else 0.14f),
-                        Color.Transparent
-                    ),
-                    center = Offset(cx, cy),
-                    radius = size.width * 0.72f
-                ),
-                radius = size.width * 0.72f,
-                center = Offset(cx, cy)
-            )
-        }
+        // Static atmospheric veil (cached once, zero per-frame allocation)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (g.isDark) Color(0x5204070F) else Color(0x28F2F6FC))
+        )
+        // GPU-translated optical caustic glow (cached brush, translated via RenderNode)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = size.width * (-0.28f + 0.56f * drift)
+                    translationY = size.height * (-0.34f + 0.10f * sin(drift * PI.toFloat()))
+                }
+                .drawWithCache {
+                    val radius = size.width * 0.72f
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            g.accentGlow.copy(alpha = if (g.isDark) 0.12f else 0.14f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = radius
+                    )
+                    onDrawBehind {
+                        drawCircle(
+                            brush = glowBrush,
+                            radius = radius,
+                            center = Offset(size.width * 0.5f, size.height * 0.5f)
+                        )
+                    }
+                }
+        )
         content()
     }
 }
@@ -227,9 +241,10 @@ fun LiquidGlassSwitch(
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 22.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 500f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
         label = "switch_thumb"
     )
+    val density = LocalDensity.current
 
     Box(
         modifier = modifier
@@ -256,7 +271,10 @@ fun LiquidGlassSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset, y = 2.dp)
+                    .graphicsLayer {
+                        translationX = with(density) { thumbOffset.toPx() }
+                        translationY = with(density) { 2.dp.toPx() }
+                    }
                     .size(26.dp)
                     .clip(CircleShape)
                     .background(
@@ -304,16 +322,17 @@ fun LiquidGlassNavDock(
                 .padding(5.dp)
         ) {
             val itemWidth = maxWidth / items.size
+            val density = LocalDensity.current
             val pillOffset by animateDpAsState(
                 targetValue = itemWidth * selectedIndex,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
                 label = "nav_lens_offset"
             )
 
-            // Sliding optical glass lens pill
+            // Sliding optical glass lens pill (GPU translationX — zero relayout during tab switch)
             Box(
                 modifier = Modifier
-                    .offset(x = pillOffset)
+                    .graphicsLayer { translationX = with(density) { pillOffset.toPx() } }
                     .width(itemWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)
@@ -516,11 +535,9 @@ fun AudioWaveformVisualizer(
                 val barCount = 6
                 val barW = size.width / (barCount * 1.95f)
                 val gap = (size.width - barW * barCount) / (barCount - 1)
-                val offsets = floatArrayOf(0.0f, 1.1f, 2.2f, 3.5f, 4.7f, 5.8f)
-                val weights = floatArrayOf(0.56f, 0.88f, 1.0f, 0.92f, 0.78f, 0.50f)
                 for (i in 0 until barCount) {
-                    val osc = (sin(phase * 1.8f + offsets[i]) * 0.5f + 0.5f)
-                    val hRatio = (0.22f + osc * 0.76f * playFactor) * weights[i]
+                    val osc = (sin(phase * 1.8f + WAVEFORM_OFFSETS[i]) * 0.5f + 0.5f)
+                    val hRatio = (0.22f + osc * 0.76f * playFactor) * WAVEFORM_WEIGHTS[i]
                     val barH = (size.height * hRatio).coerceAtLeast(2.6.dp.toPx())
                     val x = i * (barW + gap)
                     val y = (size.height - barH) / 2f
@@ -563,3 +580,6 @@ fun AudioWaveformVisualizer(
         }
     }
 }
+
+private val WAVEFORM_OFFSETS = floatArrayOf(0.0f, 1.1f, 2.2f, 3.5f, 4.7f, 5.8f)
+private val WAVEFORM_WEIGHTS = floatArrayOf(0.56f, 0.88f, 1.0f, 0.92f, 0.78f, 0.50f)

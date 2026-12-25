@@ -163,11 +163,17 @@ fun DynamicIslandPill(
     var replyBoxOpen by remember(content) { mutableStateOf(false) }
     var replyText by remember(content) { mutableStateOf("") }
 
-    // Authentic iOS rubbery drop-in bounce when switching activity type
+    // Smooth iOS rubbery settle without abrupt snap jolts
     val dropBounce = remember { Animatable(1f) }
     LaunchedEffect(content::class, expansionMode) {
-        dropBounce.snapTo(if (expansionMode == IslandExpansionMode.EXPANDED) 0.94f else 0.96f)
-        dropBounce.animateTo(1f, animationSpec = spring(dampingRatio = 0.56f, stiffness = 420f))
+        dropBounce.animateTo(
+            targetValue = if (expansionMode == IslandExpansionMode.EXPANDED) 0.98f else 0.988f,
+            animationSpec = tween(durationMillis = 55)
+        )
+        dropBounce.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.70f, stiffness = 390f)
+        )
     }
 
     LaunchedEffect(expansionMode) {
@@ -253,25 +259,25 @@ fun DynamicIslandPill(
         }
     }
 
-    // Tuned iOS CASpringAnimation feel (low damping liquid overshoot on width, crisp height settle)
+    // Harmonious iOS CASpringAnimation feel (smooth liquid settle across width, height, and corner radius)
     val animatedWidth by animateDpAsState(
         targetValue = targetWidthDp,
-        animationSpec = spring(dampingRatio = 0.64f, stiffness = 340f),
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
         label = "island_width"
     )
     val animatedHeight by animateDpAsState(
         targetValue = targetHeightDp,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 385f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 390f),
         label = "island_height"
     )
     val animatedRadius by animateDpAsState(
         targetValue = targetRadiusDp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 410f),
         label = "island_radius"
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.955f else 1f,
-        animationSpec = spring(dampingRatio = 0.54f, stiffness = 560f),
+        targetValue = if (isPressed) 0.968f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "island_press_scale"
     )
 

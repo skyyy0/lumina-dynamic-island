@@ -12,10 +12,13 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep app entry points, services, and broadcast receivers intact for release shrinking
+-keep class com.example.LuminaApplication { *; }
+-keep class com.example.MainActivity { *; }
+-keep class com.example.core.service.DynamicIslandService { *; }
+-keep class com.example.core.service.IslandNotificationListener { *; }
+-keep class com.example.core.receiver.BootRestartReceiver { *; }
+-keep class com.example.core.model.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

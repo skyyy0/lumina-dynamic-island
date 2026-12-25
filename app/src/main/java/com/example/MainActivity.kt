@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,12 +109,18 @@ fun LuminaApp(
         viewModel.refreshHealthStatus()
     }
 
-    val navItems = listOf(
-        LiquidNavItem("island", stringResource(R.string.nav_island), Icons.Outlined.Layers, Icons.Rounded.Layers, "nav_island"),
-        LiquidNavItem("calibrate", stringResource(R.string.nav_calibrate), Icons.Outlined.Tune, Icons.Rounded.Tune, "nav_calibrate"),
-        LiquidNavItem("shield", stringResource(R.string.nav_shield), Icons.Outlined.Shield, Icons.Rounded.Shield, "nav_shield"),
-        LiquidNavItem("triggers", stringResource(R.string.nav_triggers), Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome, "nav_triggers")
-    )
+    val navIslandLabel = stringResource(R.string.nav_island)
+    val navCalibrateLabel = stringResource(R.string.nav_calibrate)
+    val navShieldLabel = stringResource(R.string.nav_shield)
+    val navTriggersLabel = stringResource(R.string.nav_triggers)
+    val navItems = remember(navIslandLabel, navCalibrateLabel, navShieldLabel, navTriggersLabel) {
+        listOf(
+            LiquidNavItem("island", navIslandLabel, Icons.Outlined.Layers, Icons.Rounded.Layers, "nav_island"),
+            LiquidNavItem("calibrate", navCalibrateLabel, Icons.Outlined.Tune, Icons.Rounded.Tune, "nav_calibrate"),
+            LiquidNavItem("shield", navShieldLabel, Icons.Outlined.Shield, Icons.Rounded.Shield, "nav_shield"),
+            LiquidNavItem("triggers", navTriggersLabel, Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome, "nav_triggers")
+        )
+    }
 
     val handleMasterToggle = {
         viewModel.toggleMasterService {
@@ -140,8 +147,8 @@ fun LuminaApp(
                         targetState = selectedTab,
                         transitionSpec = {
                             val dir = if (targetState > initialState) 1 else -1
-                            (fadeIn(tween(240)) + slideInHorizontally(spring(0.82f, 420f)) { it / 10 * dir })
-                                .togetherWith(fadeOut(tween(170)) + slideOutHorizontally(tween(170)) { -it / 12 * dir })
+                            (fadeIn(tween(200)) + slideInHorizontally(spring(0.88f, 460f)) { it / 14 * dir })
+                                .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -it / 16 * dir })
                         },
                         modifier = contentMod,
                         label = "tab_content_transition"

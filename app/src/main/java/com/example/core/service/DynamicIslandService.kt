@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -112,6 +113,7 @@ class DynamicIslandService : Service() {
     private var autoCollapseJob: Job? = null
     private var volumeDismissJob: Job? = null
     private var btDismissJob: Job? = null
+    private var windowShrinkJob: Job? = null
     private var lastIsCharging: Boolean? = null
     private var lastRingerMode: Int? = null
     private var lastMusicVolume: Int? = null
@@ -174,6 +176,7 @@ class DynamicIslandService : Service() {
         autoCollapseJob?.cancel()
         volumeDismissJob?.cancel()
         btDismissJob?.cancel()
+        windowShrinkJob?.cancel()
         runCatching { unregisterReceiver(systemEventsReceiver) }
         detachOverlayWindow()
         IslandRuntimeBus.setServiceRunning(false)
@@ -422,11 +425,13 @@ class DynamicIslandService : Service() {
                 val timer by IslandRuntimeBus.timerState.collectAsState()
                 val hostView = LocalView.current
 
-                // Observe all sources to re-resolve primary + split dual-bubble secondary live
-                val pair = rememberContentPair(
+                // Observe all sources to re-resolve primary + split dual-bubble secondary live without allocations
+                val pair = remember(
                     liveConfig, activeCall, activeNotif, btAlert, chargingAlert,
                     volAlert, ringerAlert, activeMedia, timer
-                )
+                ) {
+                    IslandRuntimeBus.resolvePrimaryAndSecondary()
+                }
                 val primary = pair.first
                 val secondary = pair.second
 
@@ -560,23 +565,6 @@ class DynamicIslandService : Service() {
         }
     }
 
-    private fun rememberContentPair(
-        cfg: com.example.core.model.IslandConfig,
-        call: com.example.core.model.CallAlertInfo?,
-        notif: com.example.core.model.IslandNotificationInfo?,
-        bt: BluetoothAlertInfo?,
-        charging: ChargingInfo?,
-        vol: VolumeAlertInfo?,
-        ringer: Pair<RingerState, Long>?,
-        media: com.example.core.model.MediaTrackInfo?,
-        timer: com.example.core.model.TimerState
-    ): Pair<IslandOverlayContent, IslandOverlayContent?> {
-        // Use IslandRuntimeBus authoritative resolver (inputs passed ensure recomposition)
-        val _trigger = listOf(cfg, call, notif, bt, charging, vol, ringer, media, timer)
-        return if (_trigger.isNotEmpty()) IslandRuntimeBus.resolvePrimaryAndSecondary()
-        else IslandOverlayContent.Idle to null
-    }
-
     private fun observeWindowBounds() {
         serviceScope.launch {
             combine(
@@ -617,16 +605,36 @@ class DynamicIslandService : Service() {
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
                 val targetFlags = if (replyActive) baseFlags else baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 
-                if (params.width != targetW || params.height != targetH ||
-                    params.x != targetX || params.y != targetY || params.flags != targetFlags
-                ) {
-                    params.width = targetW
-                    params.height = targetH
-                    params.x = targetX
-                    params.y = targetY
-                    params.flags = targetFlags
-                    runCatching {
-                        windowManager.updateViewLayout(view, params)
+                val shrinking = targetW < params.width || targetH < params.height
+                if (shrinking && !isExpanded && !replyActive) {
+                    // Delay shrinking window bounds so the spring collapse animation is never clipped
+                    windowShrinkJob?.cancel()
+                    windowShrinkJob = serviceScope.launch {
+                        delay(340L)
+                        val p = layoutParams ?: return@launch
+                        val v = overlayView ?: return@launch
+                        if (p.width != targetW || p.height != targetH ||
+                            p.x != targetX || p.y != targetY || p.flags != targetFlags
+                        ) {
+                            p.width = targetW
+                            p.height = targetH
+                            p.x = targetX
+                            p.y = targetY
+                            p.flags = targetFlags
+                            runCatching { windowManager.updateViewLayout(v, p) }
+                        }
+                    }
+                } else {
+                    windowShrinkJob?.cancel()
+                    if (params.width != targetW || params.height != targetH ||
+                        params.x != targetX || params.y != targetY || params.flags != targetFlags
+                    ) {
+                        params.width = targetW
+                        params.height = targetH
+                        params.x = targetX
+                        params.y = targetY
+                        params.flags = targetFlags
+                        runCatching { windowManager.updateViewLayout(view, params) }
                     }
                 }
             }
