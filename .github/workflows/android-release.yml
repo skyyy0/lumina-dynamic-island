@@ -84,6 +84,13 @@ jobs:
             "platforms;android-37" \
             "build-tools;36.0.0" || true
 
+      - name: Restore Persistent Debug Keystore Cache
+        id: keystore_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: debug.keystore
+          key: lumina-persistent-debug-keystore-v1
+
       - name: Prepare Persistent Signing Keystores
         id: signing
         env:
@@ -92,6 +99,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           HAS_RELEASE_LOCAL="false"
+          SIGN_MODE=""
+          CERT_SHA256=""
+
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
             if ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" > /dev/null 2>&1; then
@@ -103,33 +113,64 @@ jobs:
               CERT_SHA256="$(keytool -list -v -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
             fi
             HAS_RELEASE_LOCAL="true"
+            SIGN_MODE="Release (persistent upload key)"
             echo "HAS_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
-            echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
-            echo "sign_mode=Release (persistent upload key)" >> "$GITHUB_OUTPUT"
           else
             echo "HAS_RELEASE_KEYSTORE=false" >> "$GITHUB_ENV"
-            echo "sign_mode=Debug fallback (persistent repo debug.keystore.base64)" >> "$GITHUB_OUTPUT"
           fi
 
-          # Always restore the persistent repository debug keystore when present so debug updates stay compatible
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
-              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
-              if ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
-                echo "::error::debug.keystore.base64 is corrupted! Refusing to generate a random key that would break in-place updates."
-                exit 1
-              fi
+          # Priority for debug.keystore: (1) repo debug.keystore.base64, (2) restored cache, (3) generate once & cache
+          if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore.tmp || true
+            if [ -s debug.keystore.tmp ] && keytool -list -keystore debug.keystore.tmp -storepass android > /dev/null 2>&1; then
+              mv debug.keystore.tmp debug.keystore
               echo "Restored persistent debug.keystore from debug.keystore.base64"
-            elif [ "$HAS_RELEASE_LOCAL" != "true" ]; then
-              echo "::error::No persistent keystore found (neither KEYSTORE_BASE64 secrets nor debug.keystore.base64). Refusing to generate a random key."
-              exit 1
+              if [ "$HAS_RELEASE_LOCAL" != "true" ]; then
+                SIGN_MODE="Debug (persistent repo debug.keystore.base64)"
+              fi
+            else
+              rm -f debug.keystore.tmp
+              echo "debug.keystore.base64 could not be decoded; falling back to cached/generated debug.keystore"
             fi
+          fi
+
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Lumina Island,O=Dynamic UI,C=ID"
+            echo "Generated debug.keystore (will be saved in GitHub Actions cache)"
+            if [ "$HAS_RELEASE_LOCAL" != "true" ]; then
+              SIGN_MODE="Debug (persistent CI cached keystore)"
+            fi
+            echo "GENERATED_DEBUG_KEYSTORE=true" >> "$GITHUB_ENV"
+          elif [ -z "$SIGN_MODE" ]; then
+            SIGN_MODE="Debug (restored from persistent CI cache)"
+            echo "GENERATED_DEBUG_KEYSTORE=false" >> "$GITHUB_ENV"
+          else
+            echo "GENERATED_DEBUG_KEYSTORE=false" >> "$GITHUB_ENV"
           fi
 
           if [ "$HAS_RELEASE_LOCAL" != "true" ]; then
             CERT_SHA256="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
-            echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
           fi
+
+          echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "sign_mode=${SIGN_MODE}" >> "$GITHUB_OUTPUT"
+          echo "Sign mode: ${SIGN_MODE}"
+          echo "Cert SHA-256: ${CERT_SHA256}"
+
+      - name: Save Persistent Debug Keystore Cache
+        if: steps.keystore_cache.outputs.cache-hit != 'true' && env.GENERATED_DEBUG_KEYSTORE == 'true' && env.HAS_RELEASE_KEYSTORE != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: debug.keystore
+          key: lumina-persistent-debug-keystore-v1
 
       - name: Determine Gradle Command
         run: |
