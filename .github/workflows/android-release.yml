@@ -91,13 +91,18 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          HAS_RELEASE_LOCAL="false"
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -di > my-upload-key.jks
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
             if ! keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" > /dev/null 2>&1; then
               echo "::error::KEYSTORE_BASE64 or STORE_PASSWORD is invalid."
               exit 1
             fi
             CERT_SHA256="$(keytool -list -v -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
+            if [ -z "$CERT_SHA256" ]; then
+              CERT_SHA256="$(keytool -list -v -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
+            fi
+            HAS_RELEASE_LOCAL="true"
             echo "HAS_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
             echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
             echo "sign_mode=Release (persistent upload key)" >> "$GITHUB_OUTPUT"
@@ -106,22 +111,22 @@ jobs:
             echo "sign_mode=Debug fallback (persistent repo debug.keystore.base64)" >> "$GITHUB_OUTPUT"
           fi
 
-          # Always restore the persistent repository debug keystore so updates stay compatible
+          # Always restore the persistent repository debug keystore when present so debug updates stay compatible
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
-              base64 -di debug.keystore.base64 > debug.keystore
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
               if ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
                 echo "::error::debug.keystore.base64 is corrupted! Refusing to generate a random key that would break in-place updates."
                 exit 1
               fi
               echo "Restored persistent debug.keystore from debug.keystore.base64"
-            elif [ "$HAS_RELEASE_KEYSTORE" != "true" ]; then
+            elif [ "$HAS_RELEASE_LOCAL" != "true" ]; then
               echo "::error::No persistent keystore found (neither KEYSTORE_BASE64 secrets nor debug.keystore.base64). Refusing to generate a random key."
               exit 1
             fi
           fi
 
-          if [ "$HAS_RELEASE_KEYSTORE" != "true" ]; then
+          if [ "$HAS_RELEASE_LOCAL" != "true" ]; then
             CERT_SHA256="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' || true)"
             echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
           fi
