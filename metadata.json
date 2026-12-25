@@ -1,0 +1,6 @@
+{
+  "name": "Lumina",
+  "description": "iOS-style Liquid Glass Dynamic Island overlay for Android with manual calibration, live notifications, Spotify & media controls, and anti auto-kill background protection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

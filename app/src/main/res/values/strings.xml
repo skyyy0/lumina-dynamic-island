@@ -1,0 +1,83 @@
+<resources>
+    <string name="app_name">Lumina</string>
+    <string name="notification_listener_label">Akses Notifikasi Lumina Island</string>
+    <string name="fgs_channel_name">Layanan Dynamic Island</string>
+    <string name="fgs_channel_desc">Menjaga overlay Dynamic Island tetap aktif dan tidak dimatikan sistem Android.</string>
+    <string name="fgs_notification_title">Lumina Island Aktif</string>
+    <string name="fgs_notification_text">Overlay Liquid Glass berjalan di latar belakang.</string>
+    <string name="fgs_action_stop">Nonaktifkan</string>
+    <string name="fgs_action_open">Buka Pengaturan</string>
+
+    <!-- Navigation -->
+    <string name="nav_island">Island</string>
+    <string name="nav_calibrate">Posisi</string>
+    <string name="nav_shield">Anti-Kill</string>
+    <string name="nav_triggers">Pemicu</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">Liquid Glass Dynamic Island</string>
+    <string name="home_master_active">Island Aktif</string>
+    <string name="home_master_inactive">Island Nonaktif</string>
+    <string name="home_master_desc_active">Overlay berjalan halus di atas layar sistem</string>
+    <string name="home_master_desc_inactive">Aktifkan untuk menampilkan kapsul iOS di layar</string>
+    <string name="home_overlay_perm_needed">Izin tampil di atas aplikasi diperlukan</string>
+    <string name="home_preview_label">SIMULASI INTERAKTIF</string>
+    <string name="home_preview_hint">Ketuk kapsul untuk menguji animasi pegas iOS</string>
+    <string name="home_health_title">Status Sistem</string>
+    <string name="home_timer_title">Live Activity Timer</string>
+    <string name="home_activity_title">Aktivitas Langsung</string>
+    <string name="home_activity_empty_title">Menunggu aktivitas nyata</string>
+    <string name="home_activity_empty_desc">Putar lagu di Spotify/YouTube Music atau terima notifikasi setelah Akses Notifikasi diaktifkan.</string>
+    <string name="home_activity_perm_btn">Izinkan Akses</string>
+
+    <!-- Calibration -->
+    <string name="cal_title">Kalibrasi Posisi</string>
+    <string name="cal_subtitle">Ubah ukuran &amp; posisi secara real-time</string>
+    <string name="cal_live_badge">LIVE OVERLAY</string>
+    <string name="cal_preview_badge">PRATINJAU</string>
+    <string name="cal_presets">Preset Kamera</string>
+    <string name="cal_pos_x">Posisi Horizontal (X)</string>
+    <string name="cal_pos_y">Posisi Vertikal (Y)</string>
+    <string name="cal_width">Lebar Kapsul</string>
+    <string name="cal_height">Tinggi Kapsul</string>
+    <string name="cal_scale">Skala Keseluruhan</string>
+    <string name="cal_radius">Kelengkungan Sudut</string>
+    <string name="cal_expanded_scale">Skala Saat Diperluas</string>
+    <string name="cal_auto_collapse">Tutup Otomatis</string>
+    <string name="cal_glass_intensity">Intensitas Liquid Glass</string>
+    <string name="cal_reset">Reset Standar</string>
+    <string name="cal_expand_toggle">Uji Mode Luas</string>
+    <string name="cal_collapse_toggle">Mode Ringkas</string>
+
+    <!-- Anti-Kill Shield -->
+    <string name="shield_title">Perisai Anti Auto-Kill</string>
+    <string name="shield_subtitle">Cegah Android mematikan layanan di latar belakang</string>
+    <string name="shield_score_label">Skor Perlindungan</string>
+    <string name="shield_checklist">Daftar Izin &amp; Proteksi</string>
+    <string name="shield_oem_title">Panduan Perangkat</string>
+    <string name="shield_detected_label">Terdeteksi otomatis</string>
+    <string name="shield_open_settings">Buka Pengaturan</string>
+    <string name="shield_persistence_title">Opsi Ketahanan</string>
+
+    <!-- Triggers & Appearance -->
+    <string name="triggers_title">Pemicu &amp; Tampilan</string>
+    <string name="triggers_subtitle">Atur event, interaksi, dan estetika kaca</string>
+    <string name="triggers_section_events">Event Dynamic Island</string>
+    <string name="triggers_section_style">Gaya Liquid Glass</string>
+    <string name="triggers_section_behavior">Perilaku Gestur</string>
+    <string name="triggers_theme_label">Tema Antarmuka</string>
+    <string name="triggers_waveform_label">Gaya Gelombang Audio</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_island_preview">Pratinjau Dynamic Island</string>
+    <string name="cd_master_toggle">Aktifkan atau nonaktifkan Dynamic Island</string>
+    <string name="cd_decrease">Kurangi nilai</string>
+    <string name="cd_increase">Tambah nilai</string>
+    <string name="cd_play_pause">Putar atau jeda musik</string>
+    <string name="cd_next_track">Lagu berikutnya</string>
+    <string name="cd_prev_track">Lagu sebelumnya</string>
+    <string name="cd_dismiss">Tutup notifikasi</string>
+    <string name="cd_backdrop">Latar belakang Liquid Glass</string>
+    <string name="cd_clear_feed">Bersihkan riwayat notifikasi</string>
+    <string name="cd_center_x">Pusatkan posisi horizontal</string>
+</resources>
