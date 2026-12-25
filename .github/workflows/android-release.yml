@@ -16,67 +16,133 @@ jobs:
   build-and-release:
     name: Build APK & Publish to Releases
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
-          cache: 'gradle'
+          java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Accept Android SDK Licenses & Ensure Build Tools
+      - name: Ensure Android SDK (API 37.0 & Build-Tools 37.0.0)
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "build-tools;35.0.0" || true
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
 
-      - name: Prepare Keystore for Signing
+          # Find sdkmanager inside runner SDK
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "cmdline-tools not found, downloading..."
+            mkdir -p "${SDK_ROOT}/cmdline-tools"
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d "${SDK_ROOT}/cmdline-tools"
+            mv "${SDK_ROOT}/cmdline-tools/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "Using sdkmanager: ${SDKMANAGER}"
+          echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+          # Pre-accept licenses so AGP can also fetch any extra component cleanly
+          mkdir -p "${SDK_ROOT}/licenses"
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
+
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
+            "platform-tools" \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" || \
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;36.0.0" || true
+
+          echo "Installed platforms:"
+          ls -1 "${SDK_ROOT}/platforms" || true
+          echo "Installed build-tools:"
+          ls -1 "${SDK_ROOT}/build-tools" || true
+
+      - name: Prepare Signing Keystores
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-              echo "Restored debug.keystore from debug.keystore.base64"
-            else
-              keytool -genkey -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-              echo "Generated fresh debug.keystore"
+              base64 -di debug.keystore.base64 > debug.keystore 2>/dev/null || true
+              if ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+                rm -f debug.keystore
+              else
+                echo "Restored valid debug.keystore from debug.keystore.base64"
+              fi
             fi
           fi
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated fresh debug.keystore"
+          fi
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -di > my-upload-key.jks
             echo "HAS_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
           else
             echo "HAS_RELEASE_KEYSTORE=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Grant Execute Permission for Gradle Wrapper
-        run: chmod +x ./gradlew
+      - name: Determine Gradle Command
+        run: |
+          if [ -f "./gradlew" ] && [ -s "gradle/wrapper/gradle-wrapper.jar" ]; then
+            chmod +x ./gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+            echo "Using repository gradlew wrapper"
+          else
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+            echo "gradle-wrapper.jar missing; using setup-gradle 9.3.1 binary"
+          fi
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          ${GRADLE_CMD} assembleDebug \
+            --no-daemon \
+            --stacktrace \
+            -Dorg.gradle.jvmargs=-Xmx3g \
+            -Dorg.gradle.configuration-cache=false
 
-      - name: Build Signed Release APK (if secrets configured)
+      - name: Build Signed Release APK (when secrets are set)
         if: env.HAS_RELEASE_KEYSTORE == 'true'
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: |
+          ${GRADLE_CMD} assembleRelease \
+            --no-daemon \
+            --stacktrace \
+            -Dorg.gradle.jvmargs=-Xmx3g \
+            -Dorg.gradle.configuration-cache=false
 
       - name: Prepare Release Assets
         id: meta
@@ -88,9 +154,17 @@ jobs:
             TAG_NAME="v1.0.${{ github.run_number }}"
           fi
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/Lumina-Island-${TAG_NAME}-debug.apk"
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "release-assets/Lumina-Island-${TAG_NAME}-release.apk"
+
+          DEBUG_APK="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
+          if [ -z "$DEBUG_APK" ]; then
+            echo "No debug APK found!"
+            exit 1
+          fi
+          cp "$DEBUG_APK" "release-assets/Lumina-Island-${TAG_NAME}-debug.apk"
+
+          RELEASE_APK="$(find app/build/outputs/apk/release -name '*.apk' 2>/dev/null | head -n 1 || true)"
+          if [ -n "$RELEASE_APK" ]; then
+            cp "$RELEASE_APK" "release-assets/Lumina-Island-${TAG_NAME}-release.apk"
           fi
           ls -lh release-assets/
 

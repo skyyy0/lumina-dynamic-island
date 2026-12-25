@@ -299,8 +299,21 @@ fun IslandHomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (previewExpanded) 182.dp else 108.dp)
-                                .padding(horizontal = 8.dp),
+                                .padding(horizontal = 12.dp)
+                                .height(if (previewExpanded) 204.dp else 112.dp)
+                                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 20.dp, bottomEnd = 20.dp))
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        if (g.isDark) listOf(Color(0xFF0A1224), Color(0xFF050810))
+                                        else listOf(Color(0xFFD5E1F0), Color(0xFFEAF0F7))
+                                    )
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (g.isDark) Color(0x28FFFFFF) else Color(0x45FFFFFF),
+                                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                                )
+                                .padding(top = 12.dp, start = 6.dp, end = 6.dp),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             DynamicIslandPill(
@@ -309,7 +322,7 @@ fun IslandHomeScreen(
                                 secondaryContent = previewPair.second,
                                 expansionMode = if (previewExpanded && previewMode != DemoPreviewMode.IDLE)
                                     IslandExpansionMode.EXPANDED else IslandExpansionMode.COMPACT,
-                                maxExpandedWidthDp = 344f,
+                                maxExpandedWidthDp = 332f,
                                 onTap = {
                                     if (previewMode != DemoPreviewMode.IDLE) {
                                         previewExpanded = !previewExpanded

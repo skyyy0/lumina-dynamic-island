@@ -1,8 +1,11 @@
 package com.example.ui.components
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,13 +45,15 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeMute
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
@@ -56,8 +61,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
@@ -67,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,6 +93,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -117,11 +123,12 @@ import com.example.ui.theme.IslandPureBlack
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.PlusJakartaSans
 import com.example.ui.theme.RoseAlert
+import kotlinx.coroutines.delay
 
 /**
- * Shared iOS 26 Liquid Glass Dynamic Island capsule.
- * Supports Split Dual-Bubble mode, WhatsApp inline RemoteInput Quick Reply,
- * Incoming/Ongoing Calls, Bluetooth Earbuds HUD, Volume HUD, Media, Charging, Timer, and Ringer.
+ * Shared iOS Dynamic Island capsule with true concentric squircle proportions,
+ * TrueDepth center gap separation, elastic drop-in bounce, Liquid iOS Battery Capsule,
+ * Split Dual-Bubble satellite, WhatsApp inline RemoteInput reply, Calls, Bluetooth, and Volume HUD.
  */
 @Composable
 fun DynamicIslandPill(
@@ -150,10 +157,18 @@ fun DynamicIslandPill(
     maxExpandedWidthDp: Float = 368f,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var isPressed by remember { mutableStateOf(false) }
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
     var replyBoxOpen by remember(content) { mutableStateOf(false) }
     var replyText by remember(content) { mutableStateOf("") }
+
+    // Authentic iOS rubbery drop-in bounce when switching activity type
+    val dropBounce = remember { Animatable(1f) }
+    LaunchedEffect(content::class, expansionMode) {
+        dropBounce.snapTo(if (expansionMode == IslandExpansionMode.EXPANDED) 0.94f else 0.96f)
+        dropBounce.animateTo(1f, animationSpec = spring(dampingRatio = 0.56f, stiffness = 420f))
+    }
 
     LaunchedEffect(expansionMode) {
         if (expansionMode == IslandExpansionMode.COMPACT && replyBoxOpen) {
@@ -170,28 +185,29 @@ fun DynamicIslandPill(
     val targetWidthDp: Dp = remember(config, content, isExpanded, showSplitBubble, maxExpandedWidthDp) {
         if (isExpanded) {
             val base = when (content) {
-                is IslandOverlayContent.Media -> 352f
-                is IslandOverlayContent.Notification -> 352f
-                is IslandOverlayContent.Call -> 352f
-                is IslandOverlayContent.Bluetooth -> 300f
-                is IslandOverlayContent.Charging -> 296f
-                is IslandOverlayContent.Timer -> 318f
-                is IslandOverlayContent.Volume -> 290f
-                is IslandOverlayContent.Ringer -> 240f
+                is IslandOverlayContent.Media -> 364f
+                is IslandOverlayContent.Notification -> 360f
+                is IslandOverlayContent.Call -> 360f
+                is IslandOverlayContent.Bluetooth -> 304f
+                is IslandOverlayContent.Charging -> 308f
+                is IslandOverlayContent.Timer -> 326f
+                is IslandOverlayContent.Volume -> 296f
+                is IslandOverlayContent.Ringer -> 244f
                 IslandOverlayContent.Idle -> config.compactWidthDp
             }
             (base * config.expandedWidthScale).coerceIn(220f, maxExpandedWidthDp).dp
         } else {
             val base = when (content) {
                 is IslandOverlayContent.Idle -> config.compactWidthDp
-                is IslandOverlayContent.Media -> if (showSplitBubble) config.compactWidthDp + 22f else maxOf(config.compactWidthDp + 58f, 184f)
-                is IslandOverlayContent.Notification -> if (showSplitBubble) config.compactWidthDp + 28f else maxOf(config.compactWidthDp + 64f, 190f)
-                is IslandOverlayContent.Call -> maxOf(config.compactWidthDp + 68f, 194f)
-                is IslandOverlayContent.Bluetooth -> maxOf(config.compactWidthDp + 56f, 182f)
-                is IslandOverlayContent.Volume -> maxOf(config.compactWidthDp + 64f, 190f)
-                is IslandOverlayContent.Charging -> maxOf(config.compactWidthDp + 48f, 174f)
-                is IslandOverlayContent.Timer -> if (showSplitBubble) config.compactWidthDp + 28f else maxOf(config.compactWidthDp + 56f, 182f)
-                is IslandOverlayContent.Ringer -> maxOf(config.compactWidthDp + 44f, 170f)
+                // Authentic iPhone Pro compact pill width creates clear TrueDepth black center gap
+                is IslandOverlayContent.Media -> if (showSplitBubble) config.compactWidthDp + 44f else maxOf(config.compactWidthDp + 76f, 202f)
+                is IslandOverlayContent.Notification -> if (showSplitBubble) config.compactWidthDp + 46f else maxOf(config.compactWidthDp + 72f, 198f)
+                is IslandOverlayContent.Call -> maxOf(config.compactWidthDp + 84f, 210f)
+                is IslandOverlayContent.Bluetooth -> maxOf(config.compactWidthDp + 64f, 190f)
+                is IslandOverlayContent.Volume -> maxOf(config.compactWidthDp + 72f, 198f)
+                is IslandOverlayContent.Charging -> maxOf(config.compactWidthDp + 70f, 196f)
+                is IslandOverlayContent.Timer -> if (showSplitBubble) config.compactWidthDp + 44f else maxOf(config.compactWidthDp + 70f, 196f)
+                is IslandOverlayContent.Ringer -> maxOf(config.compactWidthDp + 56f, 182f)
             }
             (base * scale).coerceIn(72f, maxExpandedWidthDp - if (showSplitBubble) 46f else 0f).dp
         }
@@ -200,21 +216,20 @@ fun DynamicIslandPill(
     val targetHeightDp: Dp = remember(config, content, isExpanded, replyBoxOpen) {
         if (isExpanded) {
             when (content) {
-                is IslandOverlayContent.Media -> 160f
+                is IslandOverlayContent.Media -> 178f
                 is IslandOverlayContent.Notification -> {
-                    val hasActions = content.item.actions.isNotEmpty()
                     when {
-                        replyBoxOpen -> 166f
-                        hasActions -> 144f
-                        else -> 108f
+                        replyBoxOpen -> 168f
+                        content.item.actions.isNotEmpty() -> 146f
+                        else -> 110f
                     }
                 }
-                is IslandOverlayContent.Call -> 94f
-                is IslandOverlayContent.Bluetooth -> 78f
-                is IslandOverlayContent.Charging -> 78f
-                is IslandOverlayContent.Volume -> 68f
-                is IslandOverlayContent.Timer -> 90f
-                is IslandOverlayContent.Ringer -> 62f
+                is IslandOverlayContent.Call -> 96f
+                is IslandOverlayContent.Bluetooth -> 80f
+                is IslandOverlayContent.Charging -> 80f
+                is IslandOverlayContent.Volume -> 70f
+                is IslandOverlayContent.Timer -> 92f
+                is IslandOverlayContent.Ringer -> 64f
                 IslandOverlayContent.Idle -> config.compactHeightDp
             }.dp
         } else {
@@ -222,30 +237,31 @@ fun DynamicIslandPill(
         }
     }
 
+    // Concentric iOS corner radii (44dp on expanded Media matches iPhone Pro hardware corners)
     val targetRadiusDp: Dp = remember(config, isExpanded, content) {
         if (isExpanded) {
             when (content) {
-                is IslandOverlayContent.Media -> 38f
-                is IslandOverlayContent.Notification -> 32f
-                is IslandOverlayContent.Call -> 36f
-                is IslandOverlayContent.Charging -> 34f
-                is IslandOverlayContent.Timer -> 36f
-                else -> 30f
+                is IslandOverlayContent.Media -> 42f
+                is IslandOverlayContent.Notification -> 34f
+                is IslandOverlayContent.Call -> 38f
+                is IslandOverlayContent.Charging -> 36f
+                is IslandOverlayContent.Timer -> 38f
+                else -> 32f
             }.dp
         } else {
             (config.cornerRadiusDp * scale).coerceIn(10f, 34f).dp
         }
     }
 
-    // Authentic iOS fluid spring physics (interruptible, slight liquid overshoot)
+    // Tuned iOS CASpringAnimation feel (low damping liquid overshoot on width, crisp height settle)
     val animatedWidth by animateDpAsState(
         targetValue = targetWidthDp,
-        animationSpec = spring(dampingRatio = 0.67f, stiffness = 365f),
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = 340f),
         label = "island_width"
     )
     val animatedHeight by animateDpAsState(
         targetValue = targetHeightDp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 385f),
         label = "island_height"
     )
     val animatedRadius by animateDpAsState(
@@ -255,17 +271,17 @@ fun DynamicIslandPill(
     )
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 0.955f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = 580f),
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = 560f),
         label = "island_press_scale"
     )
 
     val rawAccent = when (content) {
         is IslandOverlayContent.Media -> content.track.accentColor
         is IslandOverlayContent.Notification -> content.item.accentColor
-        is IslandOverlayContent.Call -> if (content.info.isOngoing) EmeraldCharge else Color(0xFF34D399)
+        is IslandOverlayContent.Call -> EmeraldCharge
         is IslandOverlayContent.Bluetooth -> if (content.info.connected) GlacialCyan else Color(0xFF94A3B8)
         is IslandOverlayContent.Volume -> if (content.info.isMuted) RoseAlert else Color(0xFFE2E8F0)
-        is IslandOverlayContent.Charging -> EmeraldCharge
+        is IslandOverlayContent.Charging -> if (content.info.percent <= 20 && !content.info.isCharging) RoseAlert else EmeraldCharge
         is IslandOverlayContent.Timer -> AmberTimer
         is IslandOverlayContent.Ringer -> when (content.state) {
             RingerState.SILENT -> RoseAlert
@@ -277,39 +293,41 @@ fun DynamicIslandPill(
 
     val activeAccent by animateColorAsState(
         targetValue = if (config.dynamicAccentGlow) rawAccent else Color.White,
-        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        animationSpec = tween(400, easing = FastOutSlowInEasing),
         label = "island_accent"
     )
 
     val shape = RoundedCornerShape(animatedRadius)
-    val glassAlpha = (0.35f + 0.65f * config.glassIntensity).coerceIn(0.25f, 1f)
+    val glassAlpha = (0.32f + 0.68f * config.glassIntensity).coerceIn(0.24f, 1f)
     val isAlertLit = content !is IslandOverlayContent.Idle
 
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(
             modifier = Modifier
                 .testTag("dynamic_island_pill")
                 .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    val s = pressScale * dropBounce.value
+                    scaleX = s
+                    scaleY = s
                     if (dragAccumulator < 0f) {
-                        translationY = dragAccumulator.coerceAtLeast(-24f)
+                        translationY = dragAccumulator.coerceAtLeast(-26f)
                     }
                 }
                 .drawBehind {
+                    // Subtle optical OLED halo bleeding past the specular glass rim
                     if (isAlertLit && config.dynamicAccentGlow) {
                         drawRoundRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    activeAccent.copy(alpha = (if (isExpanded) 0.28f else 0.22f) * glassAlpha),
+                                    activeAccent.copy(alpha = (if (isExpanded) 0.24f else 0.18f) * glassAlpha),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width / 2f, size.height / 2f),
-                                radius = size.maxDimension * 0.68f
+                                radius = size.maxDimension * 0.65f
                             ),
                             topLeft = Offset(-10.dp.toPx(), -6.dp.toPx()),
                             size = Size(size.width + 20.dp.toPx(), size.height + 14.dp.toPx()),
@@ -319,35 +337,28 @@ fun DynamicIslandPill(
                 }
                 .size(width = animatedWidth, height = animatedHeight)
                 .clip(shape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF0A0D14).copy(alpha = 0.96f),
-                            IslandPureBlack,
-                            IslandPureBlack
-                        )
-                    ),
-                    shape = shape
-                )
+                // Pure OLED black interior matching real iPhone hardware cutout
+                .background(IslandPureBlack, shape = shape)
+                // Subtle Liquid Glass hairline refractive border (ultra restrained, authentic iOS)
                 .border(
-                    width = if (isExpanded) 1.15.dp else 0.95.dp,
+                    width = if (isExpanded) 1.0.dp else 0.85.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = (if (isAlertLit) 0.44f else 0.24f) * glassAlpha),
-                            activeAccent.copy(alpha = (if (isAlertLit) 0.56f else 0.14f) * glassAlpha),
-                            Color.White.copy(alpha = 0.08f * glassAlpha),
-                            activeAccent.copy(alpha = (if (isAlertLit) 0.28f else 0.06f) * glassAlpha)
+                            Color.White.copy(alpha = (if (isAlertLit) 0.36f else 0.18f) * glassAlpha),
+                            activeAccent.copy(alpha = (if (isAlertLit) 0.42f else 0.10f) * glassAlpha),
+                            Color.White.copy(alpha = 0.06f * glassAlpha),
+                            Color.White.copy(alpha = (if (isAlertLit) 0.20f else 0.08f) * glassAlpha)
                         ),
                         start = Offset(0f, 0f),
-                        end = Offset(600f, 300f)
+                        end = Offset(600f, 340f)
                     ),
                     shape = shape
                 )
                 .specularOrbitBorder(
-                    active = isAlertLit && config.dynamicAccentGlow,
+                    active = isAlertLit && config.dynamicAccentGlow && isExpanded,
                     cornerRadius = animatedRadius,
                     accentColor = activeAccent,
-                    strokeWidth = 1.dp
+                    strokeWidth = 0.9.dp
                 )
                 .pointerInput(config.swipeToDismiss, content, isExpanded, replyBoxOpen) {
                     detectTapGestures(
@@ -387,7 +398,7 @@ fun DynamicIslandPill(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Subtle top glass meniscus specular highlight inside the capsule
+            // Delicate top glass meniscus sheen
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -396,13 +407,13 @@ fun DynamicIslandPill(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.White.copy(alpha = 0.28f * glassAlpha),
+                                    Color.White.copy(alpha = 0.20f * glassAlpha),
                                     Color.Transparent
                                 )
                             ),
-                            start = Offset(size.width * 0.16f, 1.dp.toPx()),
-                            end = Offset(size.width * 0.84f, 1.dp.toPx()),
-                            strokeWidth = 1.dp.toPx()
+                            start = Offset(size.width * 0.20f, 1.dp.toPx()),
+                            end = Offset(size.width * 0.80f, 1.dp.toPx()),
+                            strokeWidth = 0.9.dp.toPx()
                         )
                     }
             )
@@ -410,13 +421,13 @@ fun DynamicIslandPill(
             AnimatedContent(
                 targetState = Triple(content, isExpanded, replyBoxOpen),
                 transitionSpec = {
-                    (fadeIn(animationSpec = tween(220, delayMillis = 50)) +
+                    (fadeIn(animationSpec = tween(220, delayMillis = 45)) +
                         scaleIn(
-                            initialScale = 0.90f,
+                            initialScale = 0.92f,
                             animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
                         )).togetherWith(
-                        fadeOut(animationSpec = tween(140)) +
-                            scaleOut(targetScale = 0.92f, animationSpec = tween(140))
+                        fadeOut(animationSpec = tween(130)) +
+                            scaleOut(targetScale = 0.94f, animationSpec = tween(130))
                     )
                 },
                 label = "island_inner_content"
@@ -432,14 +443,20 @@ fun DynamicIslandPill(
                                 onPlayPause = onPlayPause,
                                 onSkipNext = onSkipNext,
                                 onSkipPrevious = onSkipPrevious,
-                                onSeekTo = onSeekTo
+                                onSeekTo = onSeekTo,
+                                onOpenAudioOutput = {
+                                    runCatching {
+                                        val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                    }
+                                }
                             )
                         } else {
                             MediaCompactContent(
                                 track = state.track,
                                 config = config,
-                                accent = activeAccent,
-                                compactSplit = showSplitBubble
+                                accent = activeAccent
                             )
                         }
                     }
@@ -514,11 +531,11 @@ fun DynamicIslandPill(
         // Authentic iOS Split Dual-Bubble Satellite Pill
         AnimatedVisibility(
             visible = showSplitBubble && secondaryContent != null,
-            enter = fadeIn(tween(220)) + scaleIn(
-                initialScale = 0.35f,
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f)
+            enter = fadeIn(tween(200)) + scaleIn(
+                initialScale = 0.25f,
+                animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f)
             ),
-            exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.35f, animationSpec = tween(150))
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.25f, animationSpec = tween(140))
         ) {
             val bubbleSize = (config.compactHeightDp * scale).coerceIn(28f, 52f).dp
             val secAccent = when (secondaryContent) {
@@ -533,11 +550,11 @@ fun DynamicIslandPill(
                     .clip(CircleShape)
                     .background(IslandPureBlack)
                     .border(
-                        width = 0.95.dp,
+                        width = 0.85.dp,
                         brush = Brush.linearGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.38f * glassAlpha),
-                                secAccent.copy(alpha = 0.52f * glassAlpha)
+                                Color.White.copy(alpha = 0.34f * glassAlpha),
+                                secAccent.copy(alpha = 0.48f * glassAlpha)
                             )
                         ),
                         shape = CircleShape
@@ -600,6 +617,7 @@ private fun IdlePillContent(config: IslandConfig) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.End
     ) {
+        // Subtle dual-lens TrueDepth optical reflection dot
         Box(
             modifier = Modifier
                 .size(11.dp)
@@ -607,12 +625,12 @@ private fun IdlePillContent(config: IslandConfig) {
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF1D3557).copy(alpha = 0.72f * config.glassIntensity + 0.15f),
-                            Color(0xFF0A0F1A)
+                            Color(0xFF1F3B63).copy(alpha = 0.65f * config.glassIntensity + 0.14f),
+                            Color(0xFF06090F)
                         )
                     )
                 )
-                .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                .border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape)
         )
     }
 }
@@ -621,13 +639,13 @@ private fun IdlePillContent(config: IslandConfig) {
 private fun MediaCompactContent(
     track: MediaTrackInfo,
     config: IslandConfig,
-    accent: Color,
-    compactSplit: Boolean
+    accent: Color
 ) {
+    // True iOS Pro geometry: album art hugged left, waveform hugged right, pure black TrueDepth center
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -637,9 +655,6 @@ private fun MediaCompactContent(
             cornerRadius = 7.dp,
             accent = accent
         )
-        if (!compactSplit) {
-            Spacer(Modifier.width(6.dp))
-        }
         AudioWaveformVisualizer(
             isPlaying = track.isPlaying,
             accentColor = accent,
@@ -656,7 +671,8 @@ private fun MediaExpandedContent(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
-    onSeekTo: (Long) -> Unit
+    onSeekTo: (Long) -> Unit,
+    onOpenAudioOutput: () -> Unit
 ) {
     val progress = remember(track.positionMs, track.durationMs) {
         if (track.durationMs > 0L) (track.positionMs.toFloat() / track.durationMs).coerceIn(0f, 1f)
@@ -666,21 +682,23 @@ private fun MediaExpandedContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
+        // Top header row: Concentric rounded album art + metadata + waveform
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AlbumArtThumb(track = track, size = 50.dp, cornerRadius = 14.dp, accent = accent)
-            Spacer(Modifier.width(12.dp))
+            AlbumArtThumb(track = track, size = 56.dp, cornerRadius = 18.dp, accent = accent)
+            Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
                     fontFamily = PlusJakartaSans,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
+                    letterSpacing = (-0.2).sp,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -689,13 +707,13 @@ private fun MediaExpandedContent(
                 Text(
                     text = track.artist,
                     fontFamily = PlusJakartaSans,
-                    fontSize = 12.5.sp,
-                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 13.5.sp,
+                    color = Color.White.copy(alpha = 0.56f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             AudioWaveformVisualizer(
                 isPlaying = track.isPlaying,
                 accentColor = accent,
@@ -703,11 +721,22 @@ private fun MediaExpandedContent(
             )
         }
 
-        Column(modifier = Modifier.fillMaxWidth()) {
+        // Authentic iOS thin inline progress scrubber with flanking tabular timestamps
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = formatMillis(track.positionMs),
+                fontFamily = JetBrainsMono,
+                fontSize = 10.5.sp,
+                color = Color.White.copy(alpha = 0.52f)
+            )
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(14.dp)
+                    .weight(1f)
+                    .height(16.dp)
                     .pointerInput(track.durationMs) {
                         if (track.durationMs > 0L) {
                             detectTapGestures { offset ->
@@ -721,78 +750,78 @@ private fun MediaExpandedContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
+                        .height(5.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.16f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
-                            .height(4.dp)
+                            .height(5.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(accent.copy(alpha = 0.85f), Color.White.copy(alpha = 0.95f))
-                                )
-                            )
+                            .background(Color.White.copy(alpha = 0.88f))
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = formatMillis(track.positionMs),
-                    fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
-                    color = Color.White.copy(alpha = 0.56f)
-                )
-                Text(
-                    text = if (track.durationMs > 0L) "-${formatMillis((track.durationMs - track.positionMs).coerceAtLeast(0L))}" else track.appName,
-                    fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
-                    color = Color.White.copy(alpha = 0.56f)
-                )
-            }
+            Text(
+                text = if (track.durationMs > 0L) "-${formatMillis((track.durationMs - track.positionMs).coerceAtLeast(0L))}" else track.appName,
+                fontFamily = JetBrainsMono,
+                fontSize = 10.5.sp,
+                color = Color.White.copy(alpha = 0.52f)
+            )
         }
 
+        // Authentic unboxed iOS Media transport row + Audio Output shortcut
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onSkipPrevious, modifier = Modifier.testTag("island_prev_btn")) {
+            Box(modifier = Modifier.width(48.dp)) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = stringResource(R.string.cd_prev_track),
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = accent.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .align(Alignment.CenterStart)
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                    .testTag("island_play_pause_btn")
-                    .clickable(onClick = onPlayPause),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = if (track.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.cd_play_pause),
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
+                IconButton(onClick = onSkipPrevious, modifier = Modifier.testTag("island_prev_btn")) {
+                    Icon(
+                        imageVector = Icons.Rounded.FastRewind,
+                        contentDescription = stringResource(R.string.cd_prev_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                IconButton(onClick = onPlayPause, modifier = Modifier.testTag("island_play_pause_btn")) {
+                    Icon(
+                        imageVector = if (track.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(R.string.cd_play_pause),
+                        tint = Color.White,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                IconButton(onClick = onSkipNext, modifier = Modifier.testTag("island_next_btn")) {
+                    Icon(
+                        imageVector = Icons.Rounded.FastForward,
+                        contentDescription = stringResource(R.string.cd_next_track),
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
             }
-            IconButton(onClick = onSkipNext, modifier = Modifier.testTag("island_next_btn")) {
+            IconButton(onClick = onOpenAudioOutput) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = stringResource(R.string.cd_next_track),
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    imageVector = Icons.Rounded.SpeakerGroup,
+                    contentDescription = "Output audio Bluetooth",
+                    tint = Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
@@ -822,15 +851,15 @@ private fun AlbumArtThumb(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
-                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.35f))))
-                .border(0.6.dp, Color.White.copy(alpha = 0.28f), shape),
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.88f), accent.copy(alpha = 0.35f))))
+                .border(0.6.dp, Color.White.copy(alpha = 0.24f), shape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.MusicNote,
                 contentDescription = track.appName,
                 tint = Color.White,
-                modifier = Modifier.size(size * 0.54f)
+                modifier = Modifier.size(size * 0.52f)
             )
         }
     }
@@ -844,11 +873,11 @@ private fun NotificationCompactContent(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        NotificationAvatarBadge(item = item, accent = accent, size = 22.dp)
+        NotificationAvatarBadge(item = item, accent = accent, size = 24.dp)
         Box(
             modifier = Modifier
                 .size(8.dp)
@@ -883,7 +912,7 @@ private fun NotificationExpandedContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -907,7 +936,7 @@ private fun NotificationExpandedContent(
                         maxLines = 1
                     )
                     Text(
-                        text = "• Baru saja",
+                        text = "• Sekarang",
                         fontFamily = PlusJakartaSans,
                         fontSize = 10.sp,
                         color = Color.White.copy(alpha = 0.48f)
@@ -928,7 +957,7 @@ private fun NotificationExpandedContent(
                         text = if (item.isSensitive) "Konten sensitif disembunyikan" else item.text,
                         fontFamily = PlusJakartaSans,
                         fontSize = 12.5.sp,
-                        color = Color.White.copy(alpha = 0.74f),
+                        color = Color.White.copy(alpha = 0.72f),
                         maxLines = if (item.actions.isNotEmpty() || replyBoxOpen) 1 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1082,9 +1111,8 @@ private fun NotificationAvatarBadge(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .border(0.8.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                    .border(0.8.dp, Color.White.copy(alpha = 0.26f), CircleShape)
             )
-            // Tiny app corner badge when showing a real contact avatar
             if (item.senderAvatar != null && item.appIcon != null && !item.appIcon.isRecycled && size >= 36.dp) {
                 Image(
                     bitmap = item.appIcon.asImageBitmap(),
@@ -1102,8 +1130,8 @@ private fun NotificationAvatarBadge(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(accent.copy(alpha = 0.25f))
-                .border(0.8.dp, accent.copy(alpha = 0.65f), CircleShape),
+                .background(accent.copy(alpha = 0.24f))
+                .border(0.8.dp, accent.copy(alpha = 0.62f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1118,6 +1146,17 @@ private fun NotificationAvatarBadge(
 
 @Composable
 private fun CallCompactContent(info: CallAlertInfo) {
+    var elapsedSec by remember(info.startedAtMs, info.isOngoing) {
+        mutableLongStateOf(((System.currentTimeMillis() - info.startedAtMs) / 1000L).coerceAtLeast(0L))
+    }
+    LaunchedEffect(info.isOngoing, info.startedAtMs) {
+        if (info.isOngoing) {
+            while (true) {
+                delay(1000L)
+                elapsedSec = ((System.currentTimeMillis() - info.startedAtMs) / 1000L).coerceAtLeast(0L)
+            }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -1133,8 +1172,8 @@ private fun CallCompactContent(info: CallAlertInfo) {
                 modifier = Modifier.size(15.dp)
             )
             Text(
-                text = info.callerName.take(8),
-                fontFamily = PlusJakartaSans,
+                text = if (info.isOngoing) formatSeconds(elapsedSec.toInt()) else info.callerName.take(8),
+                fontFamily = if (info.isOngoing) JetBrainsMono else PlusJakartaSans,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.5.sp,
                 color = EmeraldCharge,
@@ -1154,7 +1193,7 @@ private fun CallExpandedContent(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1165,14 +1204,14 @@ private fun CallExpandedContent(
                     contentDescription = info.callerName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .border(1.dp, EmeraldCharge.copy(alpha = 0.55f), CircleShape)
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(EmeraldCharge.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
@@ -1334,8 +1373,48 @@ private fun VolumeContent(
     }
 }
 
+/**
+ * Authentic iPhone Dynamic Island animated horizontal battery capsule.
+ */
+@Composable
+private fun IosBatteryCapsule(
+    percent: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(width = 30.dp, height = 14.dp)) {
+        val bodyW = size.width - 3.dp.toPx()
+        val bodyH = size.height
+        val radius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+        // Outer translucent shell
+        drawRoundRect(
+            color = color.copy(alpha = 0.28f),
+            topLeft = Offset.Zero,
+            size = Size(bodyW, bodyH),
+            cornerRadius = radius
+        )
+        // Terminal nub
+        drawRoundRect(
+            color = color.copy(alpha = 0.55f),
+            topLeft = Offset(bodyW + 1.dp.toPx(), bodyH * 0.28f),
+            size = Size(2.dp.toPx(), bodyH * 0.44f),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+        // Animated fill
+        val pad = 1.6.dp.toPx()
+        val fillW = ((bodyW - pad * 2f) * (percent.coerceIn(0, 100) / 100f)).coerceAtLeast(3.dp.toPx())
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(pad, pad),
+            size = Size(fillW, bodyH - pad * 2f),
+            cornerRadius = CornerRadius(2.6.dp.toPx(), 2.6.dp.toPx())
+        )
+    }
+}
+
 @Composable
 private fun ChargingCompactContent(info: ChargingInfo) {
+    val tint = if (info.percent <= 20 && !info.isCharging) RoseAlert else EmeraldCharge
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -1343,64 +1422,60 @@ private fun ChargingCompactContent(info: ChargingInfo) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(
-            imageVector = if (info.isFastCharging) Icons.Rounded.Bolt else Icons.Rounded.BatteryChargingFull,
-            contentDescription = "Mengisi daya",
-            tint = EmeraldCharge,
-            modifier = Modifier.size(16.dp)
-        )
         Text(
             text = "${info.percent}%",
             fontFamily = JetBrainsMono,
             fontWeight = FontWeight.SemiBold,
             fontSize = 12.sp,
-            color = EmeraldCharge
+            color = tint
         )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            IosBatteryCapsule(percent = info.percent, color = tint)
+            if (info.isCharging) {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = "Mengisi daya",
+                    tint = tint,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun ChargingExpandedContent(info: ChargingInfo) {
+    val tint = if (info.percent <= 20 && !info.isCharging) RoseAlert else EmeraldCharge
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(EmeraldCharge.copy(alpha = 0.20f))
-                    .border(0.8.dp, EmeraldCharge.copy(alpha = 0.55f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Bolt, contentDescription = "Daya", tint = EmeraldCharge, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = if (info.isFastCharging) "Pengisian Cepat" else "Mengisi Daya",
-                    fontFamily = PlusJakartaSans,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    color = Color.White
-                )
-                Text(
-                    text = if (info.isPluggedAc) "Adaptor Daya AC" else "Daya USB",
-                    fontFamily = PlusJakartaSans,
-                    fontSize = 11.5.sp,
-                    color = Color.White.copy(alpha = 0.58f)
-                )
-            }
+        Column {
+            Text(
+                text = if (info.isFastCharging) "Pengisian Cepat" else if (info.isCharging) "Mengisi Daya" else "Baterai Rendah",
+                fontFamily = PlusJakartaSans,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                color = Color.White
+            )
+            Text(
+                text = if (info.isPluggedAc) "Adaptor Daya AC" else if (info.isCharging) "Daya USB" else "Segera hubungkan pengisi daya",
+                fontFamily = PlusJakartaSans,
+                fontSize = 11.5.sp,
+                color = Color.White.copy(alpha = 0.56f)
+            )
         }
-        OdometerText(
-            text = "${info.percent}%",
-            style = TextStyle(fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-            color = EmeraldCharge
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OdometerText(
+                text = "${info.percent}%",
+                style = TextStyle(fontFamily = JetBrainsMono, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
+                color = tint
+            )
+            IosBatteryCapsule(percent = info.percent, color = tint)
+        }
     }
 }
 
@@ -1452,7 +1527,7 @@ private fun TimerExpandedContent(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

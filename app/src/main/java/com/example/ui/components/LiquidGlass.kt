@@ -512,20 +512,21 @@ fun AudioWaveformVisualizer(
 
     when (style) {
         WaveformStyle.FLUID_BARS -> {
-            Canvas(modifier = modifier.size(width = 22.dp, height = 16.dp)) {
-                val barCount = 5
-                val barW = size.width / (barCount * 1.9f)
+            Canvas(modifier = modifier.size(width = 24.dp, height = 16.dp)) {
+                val barCount = 6
+                val barW = size.width / (barCount * 1.95f)
                 val gap = (size.width - barW * barCount) / (barCount - 1)
-                val offsets = floatArrayOf(0.0f, 1.3f, 2.4f, 3.8f, 5.0f)
-                val weights = floatArrayOf(0.62f, 0.92f, 1.0f, 0.85f, 0.58f)
+                val offsets = floatArrayOf(0.0f, 1.1f, 2.2f, 3.5f, 4.7f, 5.8f)
+                val weights = floatArrayOf(0.56f, 0.88f, 1.0f, 0.92f, 0.78f, 0.50f)
                 for (i in 0 until barCount) {
-                    val osc = (sin(phase * 1.7f + offsets[i]) * 0.5f + 0.5f)
-                    val hRatio = (0.24f + osc * 0.72f * playFactor) * weights[i]
-                    val barH = (size.height * hRatio).coerceAtLeast(3.dp.toPx())
+                    val osc = (sin(phase * 1.8f + offsets[i]) * 0.5f + 0.5f)
+                    val hRatio = (0.22f + osc * 0.76f * playFactor) * weights[i]
+                    val barH = (size.height * hRatio).coerceAtLeast(2.6.dp.toPx())
                     val x = i * (barW + gap)
                     val y = (size.height - barH) / 2f
+                    val barTint = if (i % 2 == 0) accentColor else Color.White.copy(alpha = 0.88f)
                     drawRoundRect(
-                        color = accentColor.copy(alpha = 0.72f + 0.28f * osc),
+                        color = barTint.copy(alpha = 0.68f + 0.32f * osc),
                         topLeft = Offset(x, y),
                         size = androidx.compose.ui.geometry.Size(barW, barH),
                         cornerRadius = CornerRadius(barW / 2f, barW / 2f)
